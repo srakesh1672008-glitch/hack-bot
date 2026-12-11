@@ -19,21 +19,13 @@ def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def main():
     try:
-        # Create Updater
         updater = Updater(token=TOKEN, use_context=True)
-        
-        # Get dispatcher
         dispatcher = updater.dispatcher
-        
-        # Add Handler
         dispatcher.add_handler(CommandHandler("start", start))
         
         print("🚀 Bot started successfully!")
-        
-        # Start Polling (Sync method - works best on Render)
         updater.start_polling()
         updater.idle()
-        
     except Exception as e:
         print(f"❌ Error starting bot: {e}")
 
