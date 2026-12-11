@@ -19,16 +19,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def main():
     try:
-        # Application Build
-        app = ApplicationBuilder().token(TOKEN).build()
+        # New Syntax for v22+
+        application = (
+            ApplicationBuilder()
+            .token(TOKEN)
+            .build()
+        )
         
         # Handler Add Karna
-        app.add_handler(CommandHandler("start", start))
+        application.add_handler(CommandHandler("start", start))
         
-        print("🚀 Bot started successfully!")
+        print("🚀 Bot started successfully with python-telegram-bot v22!")
         
         # Polling Start Karna
-        app.run_polling()
+        application.run_polling()
         
     except Exception as e:
         print(f"❌ Error starting bot: {e}")
