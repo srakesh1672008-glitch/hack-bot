@@ -5,7 +5,7 @@ import threading
 import requests
 from flask import Flask, request
 from dotenv import load_dotenv
-import json
+import time
 
 # Load environment variables
 load_dotenv()
@@ -65,7 +65,6 @@ def handle_services(message):
 def process_insta(message):
     target_username = message.text.strip().replace('@', '')
     
-    # Real API Call with proper Headers to avoid 403 Error
     try:
         url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
         headers = {
@@ -79,8 +78,6 @@ def process_insta(message):
         
         if response.status_code == 200:
             data = response.json()
-            
-            # Check if user data exists in the response
             user_data = data.get('graphql', {}).get('user', None)
             
             if user_data:
@@ -106,19 +103,23 @@ def process_insta(message):
 """
                 bot.send_message(message.chat.id, response_msg, parse_mode="HTML")
             else:
-                bot.send_message(message.chat.id, "❌ Account not found or private.")
+                # Agar user_data None hai, toh shayad account private hai ya blocked
+                bot.send_message(message.chat.id, "❌ Account nahi mila ya Private hai. Direct login chahiye.")
         else:
             bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}")
             
-    except requests.exceptions.Timeout:
-        bot.send_message(message.chat.id, "⏳ Server Timeout! Try again later.")
-    except requests.exceptions.RequestException as e:
-        bot.send_message(message.chat.id, f"❌ Network Error: {str(e)}")
     except Exception as e:
-        bot.send_message(message.chat.id, f"❌ Unexpected Error: {str(e)}")
+        bot.send_message(message.chat.id, f"❌ Error: {str(e)}")
 
 if __name__ == "__main__":
-    # Run Flask in a separate thread so it doesn't block the Bot
+    # Run Flask in a separate thread
     threading.Thread(target=lambda: app.run(host='0.0.0.0', port=os.getenv('PORT', 5000))).start()
     print(f"Bot and Server started on port {os.getenv('PORT', 5000)}")
-    bot.infinity_polling()
+    
+    # Use polling with a small retry delay to avoid conflicts
+    while True:
+        try:
+            bot.infinity_polling(timeout=10)
+            break
+        except Exception:
+            time.sleep(5)
