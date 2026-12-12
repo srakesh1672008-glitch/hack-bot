@@ -189,6 +189,7 @@ def verify_session(message):
 if __name__ == "__main__":
     print("🚀 Bot Starting...")
     try:
-        bot.infinity_polling(timeout=10, long_polling_timeout=(5,))
+        # FIXED: Simple polling without complex tuple arguments
+        bot.infinity_polling()
     except Exception as e:
         print(f"Polling stopped: {e}")
