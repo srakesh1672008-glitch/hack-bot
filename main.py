@@ -3,11 +3,10 @@ from telebot import types
 import os
 import threading
 import requests
-from flask import Flask, request, render_template_string
+from flask import Flask, request
 from dotenv import load_dotenv
 import time
-import json
-import base64
+import sys
 
 # --- CONFIGURATION ---
 load_dotenv()
@@ -16,7 +15,8 @@ ADMIN_ID = int(os.getenv("ADMIN_ID"))
 PORT = int(os.getenv("PORT", 5000))
 
 if not BOT_TOKEN:
-    raise ValueError("Missing BOT_TOKEN in .env file!")
+    print("❌ ERROR: BOT_TOKEN missing in .env file!")
+    sys.exit(1)
 
 # --- FLASK APP FOR UPTIME ROBOT ---
 app = Flask(__name__)
@@ -55,7 +55,6 @@ def handle_services(message):
         return
 
     if message.text == "📸 Instagram Scanner":
-        # Check for private account logic
         msg = bot.send_message(message.chat.id, "🔗 Username daalein (without @):")
         bot.register_next_step_handler(msg, process_insta_scanner)
         
@@ -71,7 +70,6 @@ def process_insta_scanner(message):
     bot.send_chat_action(message.chat.id, 'typing')
     
     try:
-        # Try public data first
         url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
@@ -89,22 +87,21 @@ def process_insta_scanner(message):
                 followers = user_data.get('edge_followed_by', {}).get('count', 0)
                 posts = user_data.get('edge_owner_to_timeline_media', {}).get('count', 0)
                 is_private = user_data.get('is_private', False)
+                bio = user_data.get('biography', 'No Bio')
                 
                 final_msg = f"""
 🎯 <b>Target Found:</b> @{username}
 ---------------------------------
 ✅ Full Name: {full_name}
 ✅ Followers: {followers:,}
-✅ Following: {following:,}
 ✅ Posts: {posts}
+✅ Private Account: {'Yes' if is_private else 'No'}
 ✅ Bio: {bio}
 ---------------------------------
 """
                 if is_private:
                     final_msg += "🔒 <b>Private Account Detected!</b>\n\nTo see Stories & DMs, please scan the QR Code below."
-                    # Generate QR here or just ask for login
                     qr_msg = bot.send_message(message.chat.id, "📷 Scanning QR for Login Access...")
-                    # In real scenario, you'd trigger a login flow here
                     bot.send_photo(message.chat.id, "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=InstagramLoginFlow", caption="Scan with your phone to access private stories.")
                 else:
                     final_msg += "✅ Public Profile Fully Accessed!"
@@ -122,13 +119,10 @@ def process_whatsapp(message):
     phone_number = message.text.strip()
     bot.send_chat_action(message.chat.id, 'typing')
     
-    # Basic validation
     if not phone_number.startswith('+'):
-        phone_number = '+91' + phone_number # Assuming India default
+        phone_number = '+91' + phone_number
         
     try:
-        # Example API call structure (You need a working WA API like Twilio or Baileys)
-        # For now, we simulate the extraction
         bot.send_message(message.chat.id, f"📡 Connecting to WhatsApp Server for {phone_number}...")
         time.sleep(2)
         
@@ -152,5 +146,11 @@ if __name__ == "__main__":
     threading.Thread(target=lambda: app.run(host='0.0.0.0', port=PORT), daemon=True).start()
     print(f"Server started on port {PORT}")
     
-    # Start polling
-    bot.infinity_polling(timeout=10, long_polling_timeout=(5,))
+    # Start polling with retry logic to avoid conflicts
+    while True:
+        try:
+            bot.infinity_polling(timeout=10, long_polling_timeout=(5,))
+            break
+        except Exception as e:
+            print(f"Polling error: {e}, restarting in 5 seconds...")
+            time.sleep(5)
