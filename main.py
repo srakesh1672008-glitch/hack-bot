@@ -68,15 +68,25 @@ def process_insta_scanner(message):
     target_username = message.text.strip().replace('@', '')
     bot.send_chat_action(message.chat.id, 'typing')
     
+    # Headers mimic a real browser request
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+        'Connection': 'keep-alive',
+        'Upgrade-Insecure-Requests': '1'
+    }
+
     try:
-        # Using a reliable endpoint for public data
+        # Try the standard GraphQL endpoint first
         url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        }
-        
         response = requests.get(url, headers=headers, timeout=10)
         
+        # If that fails, try the direct JSON endpoint
+        if response.status_code != 200:
+            url = f"https://www.instagram.com/{target_username}/?__a=1"
+            response = requests.get(url, headers=headers, timeout=10)
+
         if response.status_code == 200:
             data = response.json()
             user_data = data.get('graphql', {}).get('user', None)
@@ -110,7 +120,7 @@ def process_insta_scanner(message):
             else:
                 bot.send_message(message.chat.id, "❌ Account Nahi Mila ya Block Ho Gaya Hai.")
         else:
-            bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}")
+            bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}. Instagram ne request block kar di hai.")
             
     except Exception as e:
         bot.send_message(message.chat.id, f"❌ System Error: {str(e)}")
@@ -142,12 +152,10 @@ def process_whatsapp(message):
         bot.send_message(message.chat.id, f"❌ WA Error: {str(e)}")
 
 if __name__ == "__main__":
-    # Run Flask in background thread so Render doesn't kill it
-    threading.Thread(target=lambda: app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000))), daemon=True).start()
-    print("🚀 Flask Server Started on Port 5000")
+    port = int(os.environ.get("PORT", 5000))
+    threading.Thread(target=lambda: app.run(host='0.0.0.0', port=port), daemon=True).start()
+    print(f"🚀 Flask Server Started on Port {port}")
     
-    # Start polling - REMOVED THE PROBLEMATIC TUPLE ARGUMENT
-    print("🔄 Starting Bot Polling...")
     try:
         bot.infinity_polling()
     except Exception as e:
