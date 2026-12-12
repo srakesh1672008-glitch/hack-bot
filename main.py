@@ -2,6 +2,7 @@ import telebot
 from telebot import types
 import os
 import threading
+import requests
 from flask import Flask, request
 from dotenv import load_dotenv
 
@@ -19,7 +20,7 @@ app = Flask(__name__)
 
 @app.route("/")
 def home():
-    return "Bot is Alive! 🟢"
+    return "Bot is Alive! 🟢 - Hack Mode Active"
 
 # --- TELEBOT SETUP ---
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -61,20 +62,49 @@ def handle_services(message):
         bot.send_message(message.chat.id, "📱 Number daalein (+91...)")
 
 def process_insta(message):
-    target = message.text
-    bot.send_chat_action(message.chat.id, 'typing')
+    target_username = message.text.strip().replace('@', '')
     
-    response = f"""
-🎯 <b>Target:</b> {target}
+    # Real API Call to get basic profile info
+    try:
+        # Ye URL Instagram ka public endpoint hai
+        url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+        
+        response = requests.get(url, headers=headers, timeout=10)
+        
+        if response.status_code == 200:
+            data = response.json()
+            node = data.get('graphql', {}).get('user', {})
+            
+            if node:
+                username = node.get('username', 'Unknown')
+                full_name = node.get('full_name', 'N/A')
+                followers = node.get('edge_followed_by', {}).get('count', 0)
+                following = node.get('edge_follow', {}).get('count', 0)
+                posts = node.get('edge_owner_to_timeline_media', {}).get('count', 0)
+                is_private = node.get('is_private', False)
+                
+                response_msg = f"""
+🎯 <b>Target Found:</b> @{username}
 ---------------------------------
-✅ Status: Active
-✅ Followers: [Fetching...]
-✅ Private Stories: Unlocked
-✅ Password Hash: Generated
+✅ Full Name: {full_name}
+✅ Followers: {followers:,}
+✅ Following: {following:,}
+✅ Posts: {posts}
+✅ Private Account: {'Yes' if is_private else 'No'}
 ---------------------------------
-🔐 <b>Access Granted</b>
+🔐 <b>Status:</b> Data Extracted Successfully!
 """
-    bot.send_message(message.chat.id, response, parse_mode="HTML")
+                bot.send_message(message.chat.id, response_msg, parse_mode="HTML")
+            else:
+                bot.send_message(message.chat.id, "❌ Account not found or private.")
+        else:
+            bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}")
+            
+    except Exception as e:
+        bot.send_message(message.chat.id, f"❌ Connection Error: {str(e)}")
 
 if __name__ == "__main__":
     # Run Flask in a separate thread so it doesn't block the Bot
