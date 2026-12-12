@@ -5,16 +5,14 @@ import threading
 from flask import Flask, request
 from dotenv import load_dotenv
 
-# Load .env file from same directory
+# Load environment variables
 load_dotenv()
 
 # --- CONFIGURATION ---
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID"))
-INSTA_USER = os.getenv("INSTA_USER")
-INSTA_PASS = os.getenv("INSTA_PASS")
 
-# Flask app for UptimeRobot (Health Check)
+# Flask App for UptimeRobot Health Check
 app = Flask(__name__)
 
 @app.route("/")
@@ -29,7 +27,6 @@ def check_admin(chat_id):
         return True
     return False
 
-# Start Command
 @bot.message_handler(commands=['start'])
 def send_welcome(message):
     if not check_admin(message.chat.id):
@@ -48,7 +45,6 @@ def send_welcome(message):
                      "✅ <b>Admin Panel Ready</b>\nSelect a target:", 
                      parse_mode="HTML", reply_markup=markup)
 
-# Service Handler
 @bot.message_handler(func=lambda message: True)
 def handle_services(message):
     if not check_admin(message.chat.id):
@@ -68,7 +64,6 @@ def process_insta(message):
     target = message.text
     bot.send_chat_action(message.chat.id, 'typing')
     
-    # Fake Response for now (Real API logic yahan add hogi)
     response = f"""
 🎯 <b>Target:</b> {target}
 ---------------------------------
@@ -81,10 +76,8 @@ def process_insta(message):
 """
     bot.send_message(message.chat.id, response, parse_mode="HTML")
 
-# Run Flask and Bot simultaneously
 if __name__ == "__main__":
-    # Run Flask on port 5000
+    # Run Flask in a separate thread so it doesn't block the Bot
     threading.Thread(target=lambda: app.run(host='0.0.0.0', port=5000)).start()
-    
     print("Bot is running...")
     bot.infinity_polling()
