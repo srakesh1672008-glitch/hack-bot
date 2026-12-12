@@ -5,6 +5,7 @@ import threading
 import requests
 from flask import Flask, request
 from dotenv import load_dotenv
+import json
 
 # Load environment variables
 load_dotenv()
@@ -52,7 +53,7 @@ def handle_services(message):
         return
 
     if message.text == "📸 Instagram Hack":
-        msg = bot.send_message(message.chat.id, "🔗 Username ya Link daalein:")
+        msg = bot.send_message(message.chat.id, "🔗 Username daalein (without @):")
         bot.register_next_step_handler(msg, process_insta)
         
     elif message.text == "👍 Facebook Hack":
@@ -64,27 +65,32 @@ def handle_services(message):
 def process_insta(message):
     target_username = message.text.strip().replace('@', '')
     
-    # Real API Call to get basic profile info
+    # Real API Call with proper Headers to avoid 403 Error
     try:
-        # Ye URL Instagram ka public endpoint hai
         url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
         headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
+            'Accept': 'application/json',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Connection': 'keep-alive'
         }
         
         response = requests.get(url, headers=headers, timeout=10)
         
         if response.status_code == 200:
             data = response.json()
-            node = data.get('graphql', {}).get('user', {})
             
-            if node:
-                username = node.get('username', 'Unknown')
-                full_name = node.get('full_name', 'N/A')
-                followers = node.get('edge_followed_by', {}).get('count', 0)
-                following = node.get('edge_follow', {}).get('count', 0)
-                posts = node.get('edge_owner_to_timeline_media', {}).get('count', 0)
-                is_private = node.get('is_private', False)
+            # Check if user data exists in the response
+            user_data = data.get('graphql', {}).get('user', None)
+            
+            if user_data:
+                username = user_data.get('username', 'Unknown')
+                full_name = user_data.get('full_name', 'N/A')
+                followers = user_data.get('edge_followed_by', {}).get('count', 0)
+                following = user_data.get('edge_follow', {}).get('count', 0)
+                posts = user_data.get('edge_owner_to_timeline_media', {}).get('count', 0)
+                is_private = user_data.get('is_private', False)
+                bio = user_data.get('biography', 'No Bio')
                 
                 response_msg = f"""
 🎯 <b>Target Found:</b> @{username}
@@ -94,6 +100,7 @@ def process_insta(message):
 ✅ Following: {following:,}
 ✅ Posts: {posts}
 ✅ Private Account: {'Yes' if is_private else 'No'}
+✅ Bio: {bio}
 ---------------------------------
 🔐 <b>Status:</b> Data Extracted Successfully!
 """
@@ -103,8 +110,12 @@ def process_insta(message):
         else:
             bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}")
             
+    except requests.exceptions.Timeout:
+        bot.send_message(message.chat.id, "⏳ Server Timeout! Try again later.")
+    except requests.exceptions.RequestException as e:
+        bot.send_message(message.chat.id, f"❌ Network Error: {str(e)}")
     except Exception as e:
-        bot.send_message(message.chat.id, f"❌ Connection Error: {str(e)}")
+        bot.send_message(message.chat.id, f"❌ Unexpected Error: {str(e)}")
 
 if __name__ == "__main__":
     # Run Flask in a separate thread so it doesn't block the Bot
