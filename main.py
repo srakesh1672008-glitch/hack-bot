@@ -8,6 +8,7 @@ import threading
 import time
 import sys
 import json
+import signal
 
 # Load Environment Variables
 load_dotenv()
@@ -72,7 +73,7 @@ def process_insta_scanner(message):
     # Improved Headers to mimic Chrome on Windows
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9',
         'Accept-Language': 'en-US,en;q=0.9',
         'Connection': 'keep-alive',
         'Sec-Fetch-Dest': 'document',
@@ -168,11 +169,19 @@ def process_whatsapp(message):
         bot.send_message(message.chat.id, f"❌ WA Error: {str(e)}")
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000)) # Render uses 10000 by default for Background Workers usually, but let's stick to env
-    threading.Thread(target=lambda: app.run(host='0.0.0.0', port=port), daemon=True).start()
+    port = int(os.environ.get("PORT", 10000))
+    
+    # Start Flask App in a separate thread
+    def run_flask():
+        app.run(host='0.0.0.0', port=port, debug=False)
+    
+    flask_thread = threading.Thread(target=run_flask, daemon=True)
+    flask_thread.start()
     print(f"🚀 Flask Server Started on Port {port}")
     
+    # Use polling instead of infinity_polling to avoid conflicts
+    print("🔄 Starting long polling...")
     try:
-        bot.infinity_polling()
+        bot.polling(none_stop=True, timeout=10)
     except Exception as e:
-        print(f"Polling Error: {e}")
+        print(f"Polling stopped due to error: {e}")
