@@ -4,7 +4,6 @@ import requests
 import os
 import time
 import sys
-import threading
 from dotenv import load_dotenv
 
 # --- CONFIGURATION ---
@@ -16,31 +15,16 @@ if not BOT_TOKEN:
     print("❌ ERROR: Please add BOT_TOKEN to your .env file on Render!")
     sys.exit(1)
 
+print("🚀 Initializing Bot...")
 bot = telebot.TeleBot(BOT_TOKEN)
-
-# --- HEALTH CHECK (Simple HTTP Server for Free Tier Liveness) ---
-# Yeh server sirf tab chalega agar PORT available ho, warna ignore kar dega
-def start_health_server():
-    try:
-        from flask import Flask, request
-        app = Flask(__name__)
-        
-        @app.route('/')
-        def home():
-            return "🟢 Bot is Alive!"
-            
-        port = int(os.environ.get("PORT", 5000))
-        app.run(host='0.0.0.0', port=port, debug=False)
-    except Exception as e:
-        print(f"Health server failed (optional): {e}")
-
-health_thread = threading.Thread(target=start_health_server, daemon=True)
-health_thread.start()
 
 # --- ADMIN CHECKER ---
 def check_admin(message):
     if message.chat.id != ADMIN_ID:
-        bot.reply_to(message, "🚫 Access Denied: Sirf Main (Admin) hi use kar sakta hai.")
+        try:
+            bot.reply_to(message, "🚫 Access Denied: Sirf Main (Admin) hi use kar sakta hai.")
+        except:
+            pass
         return False
     return True
 
@@ -58,9 +42,12 @@ def send_welcome(message):
     markup.row(btn_insta, btn_whatsapp)
     markup.row(btn_email)
     
-    bot.send_message(message.chat.id, 
-                     "✅ <b>Admin Panel Connected</b>\n\nSelect a target service:", 
-                     parse_mode="HTML", reply_markup=markup)
+    try:
+        bot.send_message(message.chat.id, 
+                         "✅ <b>Admin Panel Connected</b>\n\nSelect a target service:", 
+                         parse_mode="HTML", reply_markup=markup)
+    except Exception as e:
+        print(f"Error sending welcome: {e}")
 
 @bot.message_handler(func=lambda message: True)
 def handle_services(message):
@@ -177,9 +164,9 @@ def verify_session(message):
 
 # --- START BOT ---
 if __name__ == "__main__":
-    print("🚀 Bot Starting on Background Worker...")
+    print("🟢 Bot is Alive and Running on Background Worker!")
     try:
-        # Stable polling method
+        # Stable polling method for Background Worker
         bot.infinity_polling(timeout=10, long_polling_timeout=(1,))
     except Exception as e:
         print(f"Polling stopped: {e}")
