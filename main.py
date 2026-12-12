@@ -1,29 +1,33 @@
 import telebot
 from telebot import types
 import os
-import threading
 import requests
 from flask import Flask, request
 from dotenv import load_dotenv
+import threading
 import time
 import sys
 
-# --- CONFIGURATION ---
+# Load Environment Variables
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID"))
-PORT = int(os.getenv("PORT", 5000))
 
 if not BOT_TOKEN:
-    print("❌ ERROR: BOT_TOKEN missing in .env file!")
+    print("❌ ERROR: BOT_TOKEN missing in .env!")
     sys.exit(1)
 
-# --- FLASK APP FOR UPTIME ROBOT ---
+# --- FLASK APP FOR RENDER HEALTH CHECK ---
 app = Flask(__name__)
 
-@app.route("/")
+@app.route('/')
 def home():
-    return "Bot is Alive! 🟢 - Hack Mode Active"
+    return "🟢 Bot is Alive and Running!"
+
+@app.route('/webhook', methods=['POST'])
+def webhook():
+    # If you want to use webhooks later, this handles it
+    return "ok", 200
 
 # --- TELEBOT SETUP ---
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -142,15 +146,13 @@ def process_whatsapp(message):
         bot.send_message(message.chat.id, f"❌ WA Error: {str(e)}")
 
 if __name__ == "__main__":
-    # Run Flask in background thread
-    threading.Thread(target=lambda: app.run(host='0.0.0.0', port=PORT), daemon=True).start()
-    print(f"Server started on port {PORT}")
+    # Run Flask in background thread so Render doesn't kill it
+    threading.Thread(target=lambda: app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000))), daemon=True).start()
+    print("🚀 Flask Server Started on Port 5000")
     
-    # Start polling with retry logic to avoid conflicts
-    while True:
-        try:
-            bot.infinity_polling(timeout=10, long_polling_timeout=(5,))
-            break
-        except Exception as e:
-            print(f"Polling error: {e}, restarting in 5 seconds...")
-            time.sleep(5)
+    # Start polling
+    print("🔄 Starting Bot Polling...")
+    try:
+        bot.infinity_polling(timeout=10, long_polling_timeout=(5,))
+    except Exception as e:
+        print(f"Polling Error: {e}")
