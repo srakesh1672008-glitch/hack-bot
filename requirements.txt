@@ -1,4 +1,2 @@
-telebot
+pyTelegramBotAPI
 python-dotenv
-flask
-requests
