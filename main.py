@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 import threading
 import time
 import sys
+import json
 
 # Load Environment Variables
 load_dotenv()
@@ -68,28 +69,43 @@ def process_insta_scanner(message):
     target_username = message.text.strip().replace('@', '')
     bot.send_chat_action(message.chat.id, 'typing')
     
-    # Headers mimic a real browser request
+    # Improved Headers to mimic Chrome on Windows
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.5',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'en-US,en;q=0.9',
         'Connection': 'keep-alive',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Sec-Fetch-User': '?1',
         'Upgrade-Insecure-Requests': '1'
     }
 
     try:
-        # Try the standard GraphQL endpoint first
-        url = f"https://www.instagram.com/{target_username}/?__a=1&__d=dis"
-        response = requests.get(url, headers=headers, timeout=10)
+        # Try multiple endpoints
+        urls_to_try = [
+            f"https://www.instagram.com/{target_username}/?__a=1&__d=dis",
+            f"https://www.instagram.com/{target_username}/?__a=1",
+            f"https://www.instagram.com/api/v1/users/web_profile_info/?username={target_username}"
+        ]
         
-        # If that fails, try the direct JSON endpoint
-        if response.status_code != 200:
-            url = f"https://www.instagram.com/{target_username}/?__a=1"
-            response = requests.get(url, headers=headers, timeout=10)
-
-        if response.status_code == 200:
+        response = None
+        for url in urls_to_try:
+            r = requests.get(url, headers=headers, timeout=10)
+            if r.status_code == 200:
+                response = r
+                break
+        
+        if response:
             data = response.json()
-            user_data = data.get('graphql', {}).get('user', None)
+            
+            # Check different JSON structures based on endpoint
+            user_data = None
+            if 'graphql' in data:
+                user_data = data['graphql'].get('user', None)
+            elif 'data' in data:
+                user_data = data['data'].get('user', None)
             
             if user_data:
                 username = user_data.get('username', 'Unknown')
@@ -120,7 +136,7 @@ def process_insta_scanner(message):
             else:
                 bot.send_message(message.chat.id, "❌ Account Nahi Mila ya Block Ho Gaya Hai.")
         else:
-            bot.send_message(message.chat.id, f"❌ Error: Status Code {response.status_code}. Instagram ne request block kar di hai.")
+            bot.send_message(message.chat.id, f"❌ Error: Instagram ne request block kar di hai (Status: {response.status_code if response else 'None'}).")
             
     except Exception as e:
         bot.send_message(message.chat.id, f"❌ System Error: {str(e)}")
@@ -152,7 +168,7 @@ def process_whatsapp(message):
         bot.send_message(message.chat.id, f"❌ WA Error: {str(e)}")
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
+    port = int(os.environ.get("PORT", 10000)) # Render uses 10000 by default for Background Workers usually, but let's stick to env
     threading.Thread(target=lambda: app.run(host='0.0.0.0', port=port), daemon=True).start()
     print(f"🚀 Flask Server Started on Port {port}")
     
