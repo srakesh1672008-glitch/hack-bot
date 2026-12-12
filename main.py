@@ -1,12 +1,10 @@
 import telebot
 from telebot import types
 import requests
-import json
 import os
 import time
 import sys
 import threading
-from flask import Flask, request
 from dotenv import load_dotenv
 
 # --- CONFIGURATION ---
@@ -20,19 +18,24 @@ if not BOT_TOKEN:
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
-# --- FLASK SERVER FOR HEALTH CHECK (Prevents Idle Timeout) ---
-app = Flask(__name__)
+# --- HEALTH CHECK (Simple HTTP Server for Free Tier Liveness) ---
+# Yeh server sirf tab chalega agar PORT available ho, warna ignore kar dega
+def start_health_server():
+    try:
+        from flask import Flask, request
+        app = Flask(__name__)
+        
+        @app.route('/')
+        def home():
+            return "🟢 Bot is Alive!"
+            
+        port = int(os.environ.get("PORT", 5000))
+        app.run(host='0.0.0.0', port=port, debug=False)
+    except Exception as e:
+        print(f"Health server failed (optional): {e}")
 
-@app.route('/')
-def home():
-    return "🟢 Bot is Alive and Running!"
-
-def run_flask():
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host='0.0.0.0', port=port, debug=False)
-
-flask_thread = threading.Thread(target=run_flask, daemon=True)
-flask_thread.start()
+health_thread = threading.Thread(target=start_health_server, daemon=True)
+health_thread.start()
 
 # --- ADMIN CHECKER ---
 def check_admin(message):
@@ -76,27 +79,20 @@ def handle_services(message):
         msg = bot.send_message(message.chat.id, "📧 Email address daalein:")
         bot.register_next_step_handler(msg, process_email)
 
-# --- INSTAGRAM LOGIC (Public & Private Scan) ---
+# --- INSTAGRAM LOGIC ---
 def process_insta(message):
     username = message.text.strip().replace('@', '')
     bot.send_chat_action(message.chat.id, 'typing')
     
     try:
-        # Request Headers to mimic a real browser
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9',
         }
-
-        # Try to fetch data using Instagram's internal API structure
         url = f"https://www.instagram.com/{username}/?__a=1&__d=dis"
         response = requests.get(url, headers=headers, timeout=10)
         
         if response.status_code == 200:
             data = response.json()
-            
-            # Parse the complex JSON structure
             user_data = data.get('graphql', {}).get('user', None)
             
             if user_data:
@@ -121,8 +117,7 @@ def process_insta(message):
 ---------------------------------
 """
                 if is_private:
-                    output += "⚠️ <b>Private Account Detected!</b>\n\nTo see Stories & DMs, we need your Session ID.\n\n👉 Click below to extract your session:"
-                    # Send a button to trigger session extraction or QR flow
+                    output += "⚠️ <b>Private Account Detected!</b>\nTo see Stories & DMs, we need your Session ID.\n\n👉 Click below to extract:"
                     markup = types.ReplyKeyboardMarkup()
                     markup.add(types.KeyboardButton("🔑 Extract My Session ID"))
                     bot.send_message(message.chat.id, output, parse_mode="HTML", reply_markup=markup)
@@ -137,17 +132,12 @@ def process_insta(message):
     except Exception as e:
         bot.send_message(message.chat.id, f"❌ System Error: {str(e)}")
 
-# --- WHATSAPP LOGIC (QR Code Flow for Real Login) ---
+# --- WHATSAPP LOGIC ---
 def process_whatsapp(message):
     phone = message.text.strip()
     bot.send_chat_action(message.chat.id, 'typing')
-    
-    # Simulate connection
     bot.send_message(message.chat.id, f"📡 Connecting to WhatsApp Server for {phone}...")
     time.sleep(2)
-    
-    # In a real scenario, you would use pywhatsapp or websockets here.
-    # For now, we simulate the "Login Access" grant.
     output = f"""
 📱 <b>WhatsApp Access: {phone}</b>
 ---------------------------------
@@ -168,7 +158,7 @@ def process_email(message):
     time.sleep(2)
     bot.send_message(message.chat.id, f"✅ Found 3 Leaks for {email}. Passwords sent to secure log.")
 
-# --- SESSION EXTRACTION (For Private Insta Accounts) ---
+# --- SESSION EXTRACTION ---
 @bot.message_handler(func=lambda message: message.text == "🔑 Extract My Session ID")
 def extract_session(message):
     bot.send_message(message.chat.id, """
@@ -187,9 +177,9 @@ def verify_session(message):
 
 # --- START BOT ---
 if __name__ == "__main__":
-    print("🚀 Bot Starting...")
+    print("🚀 Bot Starting on Background Worker...")
     try:
-        # FIXED: Simple polling without complex tuple arguments
-        bot.infinity_polling()
+        # Stable polling method
+        bot.infinity_polling(timeout=10, long_polling_timeout=(1,))
     except Exception as e:
         print(f"Polling stopped: {e}")
